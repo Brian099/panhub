@@ -1,0 +1,19 @@
+# Local runtime state and secrets
+*.log
+*.key
+*.crt
+*.pem
+*.fpk
+data/
+staging/
+
+# Node and editor metadata
+node_modules/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local test output
+dev/
+test-results/

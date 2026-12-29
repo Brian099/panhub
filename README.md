@@ -1,0 +1,95 @@
+# PanHub 网盘聚合
+
+PanHub 是运行在飞牛 fnOS 上的多网盘聚合工具。它把阿里云盘、天翼云盘、115 网盘、123 云盘、UC 网盘和夸克网盘放进一个文件视图，并提供浏览、搜索、下载到 NAS、上传、任务管理和自动增量更新。
+
+![PanHub 聚合文件首页](docs/screenshots/aggregate-home.png)
+
+## 功能
+
+- **聚合根目录**：根目录混合显示已勾选的网盘；主区域复选框可筛选来源，每一项带有来源标记。
+- **单源下级目录**：进入任一文件夹后只显示该网盘该目录，不再混入其他网盘。
+- **跨网盘搜索**：在已勾选的已连接网盘中搜索全部可访问目录，结果保留来源。
+- **下载到 NAS**：通过飞牛官方文件选择器选择保存目录，确认后系统自动为 PanHub 应用用户授予目录 ACL。
+- **每次下载重新选目录**：不保存默认下载目录；手动下载和新建自动更新计划都需要明确选择 `targetId`。
+- **网盘操作**：浏览、新建文件夹、上传、重命名、删除；浏览器上传/下载采用流式处理。
+- **下载任务**：暂停、继续、重试、重新开始、删除；`.panhub.part` 支持断点续传，成功后原子改名。
+- **闲忙时规则**：按网盘设置多个忙时时段、星期和跨午夜范围，忙时自动暂停、闲时自动继续。
+- **统一并发限制**：一个并行下载任务数设置作用于全部网盘，手动任务与计划更新共享额度。
+- **自动更新**：每天定时或按分钟间隔，把来源目录的新增/变化文件增量下载到计划指定目录。页面显示计划的下次运行时间，已完成任务显示实际完成时间。
+
+![设置页](docs/screenshots/settings.png)
+
+![自动更新页](docs/screenshots/schedules.png)
+
+## 下载与安装
+
+### 安装包
+
+前往 [GitHub Releases](https://github.com/Brian099/panhub/releases/latest) 下载最新的 `panhub-<版本号>.fpk`。
+
+系统要求：
+
+- 飞牛 fnOS `1.2.0401` 或更高版本（官方文件授权 JS SDK 要求）
+- fnOS 的 `nodejs_v22` 应用依赖
+
+在 fnOS 应用中心手动安装 FPK，或使用应用中心 CLI 安装。发布包为本地开发者证书签名，fnOS 可能显示本地签名风险提示；请仅从本仓库的 Releases 下载并核对 SHA-256。
+
+### 首次使用
+
+1. 安装并打开桌面上的 **PanHub 网盘聚合**，或访问 fnOS 网关路径 `/app/panhub`。
+2. 在左侧点击“连接账号”，按对应网盘方式扫码或导入登录。
+3. 绑定后，在“聚合文件”首页顶部的网盘复选框中选择要显示在聚合根目录的来源。
+4. 选择文件后点击“下载到 NAS”，在弹窗中选择或新授权保存目录。
+5. 设置页可调整统一并行下载数量和各网盘闲忙时；自动更新页可管理增量计划。
+
+## 权限与数据
+
+- 应用以 fnOS 独立应用用户 `panhub` 运行；数据保存在应用私有目录，下载目标由用户通过官方目录选择器明确授权。
+- 申请并使用的 fnOS 开放能力：`trim.file.userAccess`、`trim.file.userAcl`、`trim.file.path`。
+- 目录内部路径转换为语义路径后展示；前端只使用不透明 `targetId` 和 `targetLabel`，任务响应不返回 `targetPath`。
+- 每次写入前重新检查目录仍在授权列表且可写；授权移除或失效时任务会明确失败，不会绕过 ACL。
+- 网盘登录态仅保存在当前 NAS 的应用私有数据中；仓库不包含任何账号凭据、NAS 地址、日志或签名私钥。
+- 浏览器上传先写入 PanHub 私有暂存目录，子进程路径校验只放行 `TRIM_SANDBOX_ROOTS` 指定的暂存根。
+
+## 架构
+
+```text
+panhub/
+  manifest                   fnOS 应用清单
+  config/{privilege,resource} 运行用户与开放 API Scope
+  cmd/main                    fnOS 生命周期入口
+  app/server/index.mjs        HTTP/Unix Socket 路由、统一接口、搜索
+  app/server/config.mjs       任务、统一并发调度、计划、增量清单
+  app/server/fnos.mjs         fnOS 授权目录、ACL、路径转换
+  app/server/sidecars.mjs     六个适配器子进程管理（仅 loopback）
+  app/server/providers/*      六个网盘后端适配器
+  app/public/                 原生 HTML/CSS/JS 前端与授权回调
+  app/ui/images/              fnOS 桌面图标
+  ICON*.PNG                   fnOS 应用图标
+```
+
+主进程使用 Node.js 原生 HTTP 服务，通过统一网关 Unix Socket 对外提供服务；前端不需要构建工具。适配器由主进程在随机 loopback 端口启动并反向代理。
+
+## 从源码构建
+
+发布包使用 `fnpack` 构建：
+
+```powershell
+.\fnpack.exe build -d .\panhub --key .\developer.key --cert .\developer.crt
+```
+
+`developer.key`、`developer.crt` 和 `fnpack.exe` 不随仓库提供，需要使用你自己的 fnOS 开发证书与打包工具。生成文件为当前目录的 `panhub.fpk`。
+
+## 已知限制
+
+- 六个网盘适配器基于对应服务的非官方消费端接口整合，不是各网盘官方开放平台；上游接口变化、风控或暂停可能导致对应来源不可用。
+- 百度网盘未并入：其官方 FPK 是闭源 ELF 与官方 SDK 架构，与这里的 Node 适配器不同。
+- 自动更新的“增量”只新增或更新变化文件，不删除本地多出的文件。
+- 浏览器下载支持文件流与 Range；文件夹只能下载到 NAS。
+- 卸载 fnOS 应用通常会移除目录授权但保留应用私有账号/任务数据；重装后再次选择目录即可。
+
+## 第三方组件
+
+仓库包含从原网盘适配器发布包取得的服务端 bundle，以及官方 `@trimjs/web-app` 前端 SDK。权利归属与说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+本仓库未声明统一的开源许可证；第三方组件以其各自原发布者授权为准。

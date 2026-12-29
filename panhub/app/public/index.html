@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>PanHub · 网盘聚合</title>
+  <link rel="icon" href="/app/panhub/icon.png" type="image/png">
+  <link rel="stylesheet" href="/app/panhub/styles.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <img class="brand-mark" src="/app/panhub/icon.png" alt="" width="42" height="42">
+        <div><div class="brand-name">PanHub</div><div class="brand-sub">网盘聚合 · fnOS</div></div>
+      </div>
+      <div class="side-heading"><span>网盘账号</span><span class="muted small">连接管理</span></div>
+      <div id="providerList" class="provider-list" aria-live="polite"><div class="skeleton"></div></div>
+<div class="sidebar-footer">PanHub <span id="appVersion">v1.3.3</span></div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <nav class="tabs" aria-label="主导航">
+          <button class="tab active" data-tab="files">文件浏览</button>
+          <button class="tab" data-tab="tasks">下载任务 <span id="taskBadge" class="tab-badge hidden">0</span></button>
+          <button class="tab" data-tab="schedules">自动更新</button>
+          <button class="tab" data-tab="settings">设置</button>
+        </nav>
+        <div class="top-status"><span class="live-dot"></span><span id="topStatus">正在连接本地服务…</span></div>
+      </header>
+
+      <section id="view-files" class="view">
+        <div class="page-heading files-heading">
+          <div>
+            <h1>聚合文件</h1>
+          </div>
+          <div class="heading-actions">
+            <form id="search-form" class="search-box" role="search">
+              <input id="searchInput" type="search" maxlength="100" placeholder="在已勾选网盘中搜索全部目录…" aria-label="跨网盘搜索" autocomplete="off">
+              <button class="btn" type="submit">搜索</button>
+              <button class="btn ghost hidden" id="btnClearSearch" type="button">清除</button>
+            </form>
+            <button id="btnRefreshFiles" class="btn ghost">刷新</button>
+            <button id="btnNewFolder" class="btn ghost">新建文件夹</button>
+            <div class="heading-primary-actions">
+              <button id="btnMixedRoot" class="btn hidden" data-action="mixed-root">← 返回聚合根目录</button>
+              <button id="btnUpload" class="btn primary">上传文件</button>
+            </div>
+          </div>
+        </div>
+        <div id="sourceFilterBar" class="source-filter-bar hidden"><span class="source-filter-title">显示网盘</span><div id="sourceFilters" class="source-filters"></div></div>
+        <div id="pathRack" class="path-rack"></div>
+        <div class="toolbar">
+          <div class="selection-count" id="selectionCount">未选择项目</div>
+          <div class="toolbar-actions">
+            <button id="btnDownloadNas" class="btn" disabled>下载到 NAS</button>
+            <button id="btnDownloadBrowser" class="btn" disabled>浏览器下载</button>
+            <button id="btnScheduleCurrent" class="btn ghost" disabled>定时更新当前目录</button>
+          </div>
+        </div>
+        <div id="browseErrors" class="notice hidden"></div>
+        <div class="table-card">
+          <div class="file-table-wrap">
+            <table class="file-table">
+              <thead>
+                <tr>
+                  <th class="col-check"><input id="selectAll" type="checkbox" aria-label="选择全部"></th>
+                  <th>名称</th>
+                  <th>来源</th>
+                  <th>类型</th>
+                  <th class="right">大小</th>
+                  <th class="hide-sm">修改时间</th>
+                  <th class="right">操作</th>
+                </tr>
+              </thead>
+              <tbody id="fileRows"></tbody>
+            </table>
+          </div>
+          <div id="fileEmpty" class="empty hidden"></div>
+        </div>
+      </section>
+
+      <section id="view-tasks" class="view hidden">
+        <div class="page-heading">
+          <div>
+            <h1>传输任务</h1>
+          </div>
+          <div class="heading-actions"><button id="btnRefreshTasks" class="btn ghost">刷新任务</button></div>
+        </div>
+        <div id="taskList" class="task-list"></div>
+        <div class="section-heading upload-heading"><h2>上传任务</h2></div>
+        <div id="uploadList" class="task-list compact"></div>
+      </section>
+
+      <section id="view-schedules" class="view hidden">
+        <div class="page-heading">
+          <div>
+            <h1>自动更新</h1>
+          </div>
+          <div class="heading-actions"><button id="btnNewSchedule" class="btn primary">新建自动更新</button></div>
+        </div>
+        <div id="scheduleList" class="schedule-list"></div>
+      </section>
+
+      <section id="view-settings" class="view hidden">
+        <div class="page-heading">
+          <div>
+            <h1>设置</h1>
+          </div>
+          <div class="heading-actions"><button id="btnSaveSettings" class="btn primary">保存设置</button></div>
+        </div>
+        <div id="settingsContent"></div>
+      </section>
+    </main>
+  </div>
+  <div id="modalRoot"></div>
+  <div id="toastRoot" class="toast-root" aria-live="polite"></div>
+  <script src="/app/panhub/vendor/qrcode.js"></script>
+  <script type="module" src="/app/panhub/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,110 @@
+#!/bin/bash
+
+# PanHub lifecycle script for fnOS. All mutable data stays in TRIM_PKGVAR.
+export PATH="/var/apps/nodejs_v22/target/bin:$PATH"
+
+APP_ROOT="${TRIM_APPDEST}"
+DATA_DIR="${TRIM_PKGVAR}"
+LOG_DIR="${DATA_DIR}/logs"
+LOG_FILE="${LOG_DIR}/lifecycle.log"
+PID_FILE="${DATA_DIR}/panhub.pid"
+SOCKET_PATH="${APP_ROOT}/app.sock"
+ENTRY="${APP_ROOT}/server/index.mjs"
+
+log_msg() {
+  mkdir -p "${LOG_DIR}" 2>/dev/null || true
+  printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >> "${LOG_FILE}" 2>/dev/null || true
+}
+
+check_process() {
+  local pid="$1"
+  [ -n "${pid}" ] && kill -0 "${pid}" 2>/dev/null
+}
+
+status_app() {
+  local pid=""
+  if [ -r "${PID_FILE}" ]; then
+    pid="$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')"
+  fi
+  if check_process "${pid}"; then
+    return 0
+  fi
+  return 1
+}
+
+start_app() {
+  if status_app; then
+    return 0
+  fi
+  mkdir -p "${LOG_DIR}" "${DATA_DIR}/staging" 2>/dev/null || true
+  rm -f "${PID_FILE}" "${SOCKET_PATH}" 2>/dev/null || true
+  if ! command -v node >/dev/null 2>&1; then
+    printf 'PanHub 启动失败：nodejs_v22 运行时不可用。\n' > "${TRIM_TEMP_LOGFILE}"
+    log_msg "node missing in PATH"
+    return 1
+  fi
+  log_msg "starting PanHub ${TRIM_APPVER:-unknown}"
+  (
+    export TZ="${TRIM_SYS_TIMEZONE:-Asia/Shanghai}"
+    nohup node "${ENTRY}" --data "${DATA_DIR}" --socket "${SOCKET_PATH}" >> "${LOG_FILE}" 2>&1 &
+    printf '%s' "$!" > "${PID_FILE}"
+  )
+  local pid=""
+  pid="$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')"
+  local attempt=0
+  while [ "${attempt}" -lt 150 ]; do
+    if [ -S "${SOCKET_PATH}" ] && check_process "${pid}"; then
+      log_msg "PanHub ready, pid=${pid}"
+      return 0
+    fi
+    if ! check_process "${pid}"; then
+      break
+    fi
+    attempt=$((attempt + 1))
+    sleep 0.2
+  done
+  printf 'PanHub 启动失败，请检查日志：%s\n' "${LOG_FILE}" > "${TRIM_TEMP_LOGFILE}"
+  log_msg "startup timeout or child exited; pid=${pid}"
+  if check_process "${pid}"; then kill -TERM "${pid}" 2>/dev/null || true; fi
+  rm -f "${PID_FILE}" "${SOCKET_PATH}" 2>/dev/null || true
+  return 1
+}
+
+stop_app() {
+  local pid=""
+  if [ -r "${PID_FILE}" ]; then
+    pid="$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')"
+  fi
+  if check_process "${pid}"; then
+    log_msg "stopping PanHub, pid=${pid}"
+    kill -TERM "${pid}" 2>/dev/null || true
+    local attempt=0
+    while check_process "${pid}" && [ "${attempt}" -lt 50 ]; do
+      attempt=$((attempt + 1))
+      sleep 0.2
+    done
+    if check_process "${pid}"; then
+      kill -KILL "${pid}" 2>/dev/null || true
+    fi
+  fi
+  rm -f "${PID_FILE}" "${SOCKET_PATH}" 2>/dev/null || true
+  return 0
+}
+
+case "$1" in
+  start)
+    start_app
+    exit $?
+    ;;
+  stop)
+    stop_app
+    exit $?
+    ;;
+  status)
+    if status_app; then exit 0; else exit 3; fi
+    ;;
+  *)
+    printf 'Unknown command: %s\n' "$1" > "${TRIM_TEMP_LOGFILE}"
+    exit 1
+    ;;
+esac
