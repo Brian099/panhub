@@ -911,7 +911,7 @@ const LOGIN_TEXT = {
   pan115: "打开 115 生活 App，使用扫一扫功能扫描二维码。",
   pan123: "打开 123 云盘 App 扫一扫并确认登录（暂不支持微信扫码）。",
   ucpan: "打开 UC 浏览器或 UC 网盘 App，使用扫一扫功能扫描二维码。",
-  quark: "打开以下链接并完成夸克网盘授权；若页面显示授权码，请复制到下方提交。官方 CLI 在 NAS 上处理授权。"
+  quark: "在浏览器完成夸克网盘授权；如显示授权码，请粘贴到下方。"
 };
 
 function loginBody(providerId, data) {
@@ -937,7 +937,7 @@ async function openLoginModal(providerId) {
   state.modal = { type: "login", providerId, seq, timer: null, busy: false, quarkWebOnly };
   openModal({
     title: quarkWebOnly ? "夸克网盘 · 网页版授权" : `连接 ${p?.name || providerId}`,
-    subtitle: quarkWebOnly ? "网页版授权用于官方 CLI 不支持的大文件下载。" : "扫码登录只在你与网盘官方之间完成，PanHub 只保存登录态用于文件访问。",
+    subtitle: quarkWebOnly ? "网页版授权用于官方 CLI 不支持的大文件下载。" : (providerId === "quark" ? "首次在浏览器完成授权码登录，随后扫码完成网页版授权。" : "扫码登录只在你与网盘官方之间完成，PanHub 只保存登录态用于文件访问。"),
     body: `<div class="login-box"><div class="login-state">${quarkWebOnly ? "正在检查网页版授权…" : "正在获取登录二维码…"}</div></div>`,
     footer: quarkWebOnly ? `<button class="btn ghost" data-action="close-modal">取消</button><button class="btn primary" data-action="login-restart" data-provider="quark">刷新二维码</button>` : `<button class="btn ghost" data-action="close-modal">取消</button>`,
     type: "login", wide: false
@@ -965,17 +965,27 @@ async function openLoginModal(providerId) {
 function loginFooter(providerId) {
   const caps = provider(providerId)?.capabilities || {};
   const canImport = ["alipan", "pan123"].includes(providerId) || ["pan115", "ucpan"].includes(providerId);
-  return `<button class="btn ghost" data-action="close-modal">取消</button>${canImport ? `<button class="btn ghost" data-action="login-import" data-provider="${attr(providerId)}">凭证导入</button>` : ""}<button class="btn primary" data-action="login-restart" data-provider="${attr(providerId)}">刷新二维码</button>`;
+  return `<button class="btn ghost" data-action="close-modal">取消</button>${canImport ? `<button class="btn ghost" data-action="login-import" data-provider="${attr(providerId)}">凭证导入</button>` : ""}<button class="btn primary" data-action="login-restart" data-provider="${attr(providerId)}">${providerId === "quark" ? "重新获取授权" : "刷新二维码"}</button>`;
 }
 
 function renderLoginModal(providerId, data, seq) {
-  const body = `<div class="login-box">
-    ${loginBody(providerId, data)}
-    <div class="login-state" id="loginState">请使用对应 App 扫码并确认</div>
-    <p class="login-help">${esc(LOGIN_TEXT[providerId] || "请使用手机 App 扫码登录。")}</p>
-    ${loginLink(providerId, data)}
-${providerId === "quark" ? `<form id="login-code-form" style="margin-top:14px;text-align:left"><div class="form-row"><label for="login-code">授权码（可选）</label><input class="input" id="login-code" name="code" autocomplete="off" placeholder="粘贴浏览器授权后显示的授权码"></div><button class="btn primary" type="submit">提交授权码</button></form>` : ""}
-  </div>`;
+  let body;
+  if (providerId === "quark") {
+    const authUrl = /^https?:\/\//.test(data?.authUrl || "") ? data.authUrl : "";
+    body = `<div class="login-box">
+      <p class="login-help">先在浏览器打开夸克授权页面完成登录；如果页面显示授权码，请复制到下方提交。</p>
+      ${authUrl ? `<a class="btn primary login-link" href="${attr(authUrl)}" target="_blank" rel="noopener noreferrer">打开夸克授权页面</a>` : `<div class="login-state bad">未获取到授权链接，请点击“刷新二维码”重试</div>`}
+      <form id="login-code-form" style="margin-top:14px;text-align:left"><div class="form-row"><label for="login-code">授权码</label><input class="input" id="login-code" name="code" autocomplete="off" placeholder="粘贴授权页面显示的授权码"></div><button class="btn primary" type="submit">使用授权码登录</button></form>
+      <div class="login-state" id="loginState">等待浏览器授权完成…</div>
+    </div>`;
+  } else {
+    body = `<div class="login-box">
+      ${loginBody(providerId, data)}
+      <div class="login-state" id="loginState">请使用对应 App 扫码并确认</div>
+      <p class="login-help">${esc(LOGIN_TEXT[providerId] || "请使用手机 App 扫码登录。")}</p>
+      ${loginLink(providerId, data)}
+    </div>`;
+  }
   const modal = $(".modal");
   if (!modal) return;
   $(".modal-body").innerHTML = body;
@@ -1022,6 +1032,8 @@ async function beginQuarkWebAuth(seq) {
     modal.quarkWebToken = data.token;
     const title = $(".modal-title");
     if (title) title.textContent = "夸克网盘 · 网页版授权";
+    const restart = $('[data-action="login-restart"]');
+    if (restart) restart.textContent = "刷新二维码";
     const svg = qrSvg(data.qrUrl);
     $(".modal-body").innerHTML = `<div class="login-box">${svg ? `<div class="login-qr">${svg}</div>` : `<img class="login-qr" src="${attr(data.qrUrl)}" alt="夸克网页版授权二维码">`}<div class="login-state" id="loginState">请使用夸克 App 扫码完成网页版授权</div><p class="login-help">账号已连接；还需网页版授权，才能下载超过 50 MB 的文件。</p></div>`;
   } catch (error) {
@@ -1497,8 +1509,12 @@ function bindEvents() {
         if (providerId !== "quark") return;
         const code = form.code.value.trim();
         if (!code) throw new Error("请输入授权码");
+        const seq = state.modal.seq;
         await api(`/api/providers/${providerId}/auth/token`, { method: "POST", body: { code } });
-        loginSucceeded(providerId, state.modal.seq);
+        if (!state.modal || state.modal.seq !== seq) return;
+        const label = $("#loginState");
+        if (label) { label.textContent = "授权码已验证，正在进入网页版授权…"; label.className = "login-state ok"; }
+        await beginQuarkWebAuth(seq);
       }
     } catch (error) { toast(error.message, "bad"); }
   });
