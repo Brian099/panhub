@@ -1441,7 +1441,9 @@ function bindEvents() {
     const target = event.target;
     const action = target.dataset?.action;
     try {
-      if (action === "toggle-provider") {
+      if (target.matches?.("[data-target-select]")) {
+        updateTargetSelect(target.id, target.value);
+      } else if (action === "toggle-provider") {
         const id = target.dataset.provider;
         if (target.checked) { if (provider(id)?.bound) state.active.add(id); } else state.active.delete(id);
         renderSourceFilters();
