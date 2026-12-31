@@ -1,5 +1,5 @@
 appname               = panhub
-version               = 1.4.4
+version               = 1.4.5
 display_name          = PanHub 网盘聚合
 desc                  = 把天翼云盘、阿里云盘、115、123、UC、夸克整合到一个飞牛应用：混合浏览与来源筛选、浏览器或 NAS 下载、上传、每网盘闲忙时自动暂停、下载任务管理，以及按计划增量更新目录。
 platform              = all
@@ -14,6 +14,6 @@ ctl_stop              = true
 checkport             = false
 micro_app             = true
 disable_authorization_path = false
-changelog             = 修复下载任务保存目录下拉：手动选择已授权目录后立即刷新状态并启用提交按钮。
+changelog             = 优化夸克登录方式及大文件下载功能，如遇安装错误请卸载后重新安装。
 maintainer_url        = https://www.fnnas.com/
 distributor_url       = https://www.fnnas.com/
