@@ -1,21 +1,11 @@
-MIT License
+PanHub 使用许可与免责声明
 
-Copyright (c) 2026 Brian099
+本应用使用非官方接口，与各网盘服务商不存在隶属、授权或代理关系。受上游接口、账号权限、会员权益、风控策略及服务变更影响，部分功能可能受限、失败或随时不可用，本应用不保证服务持续可用。
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+使用时请遵守所在地区法律法规及各网盘服务商的使用规范、用户协议和会员规则，勿用于绕过访问控制、侵权、滥用或其他违规用途。
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+数据无价。网盘中的文件、账号及登录态由使用者自行管理和备份；本应用不对网盘数据、下载/上传/同步结果提供保全、恢复或备份义务。删除、覆盖、迁移或同步等操作可能导致数据丢失或损坏，请在操作前自行备份并核对重要数据。
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+本应用按“现状”提供，不附带明示或默示担保。因使用或无法使用本应用造成的直接或间接损失，由使用者自行承担。
+
+本声明适用于 PanHub 原创代码；随应用分发的第三方适配器、SDK 等仍受其原作者条款约束，详见 THIRD_PARTY_NOTICES.md。
