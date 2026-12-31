@@ -2,4 +2,25 @@
 
 ### This script is called after the user uninstalls the application.
 
+DELETE_DATA="$(printf '%s' "${wizard_delete_data:-false}" | tr '[:upper:]' '[:lower:]')"
+case "${DELETE_DATA}" in
+  true|1|yes|on) ;;
+  *) exit 0 ;;
+esac
+
+# Only clear PanHub's own runtime data directory. Downloaded files and cloud
+# contents are never inside TRIM_PKGVAR and are not touched.
+DATA_ROOT="${TRIM_PKGVAR:-}"
+if [ -z "${DATA_ROOT}" ] || [ ! -d "${DATA_ROOT}" ]; then
+  exit 0
+fi
+case "${DATA_ROOT%/}" in
+  */panhub) ;;
+  *)
+    echo "拒绝删除数据：TRIM_PKGVAR 不是 PanHub 应用数据目录。" > "${TRIM_TEMP_LOGFILE:-/dev/null}"
+    exit 1
+    ;;
+esac
+
+find "${DATA_ROOT}" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
 exit 0

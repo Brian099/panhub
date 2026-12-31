@@ -2,4 +2,12 @@
 
 ### This script is called after the user installs the application.
 
+case "${wizard_accept_license:-}" in
+  true|TRUE|True|1|yes|YES|on|ON) ;;
+  *)
+    echo "必须同意《PanHub 使用许可协议》后才能安装。" > "${TRIM_TEMP_LOGFILE:-/dev/null}"
+    exit 1
+    ;;
+esac
+
 exit 0

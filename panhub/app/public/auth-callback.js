@@ -15,7 +15,7 @@ let result = {
 if (!stateOk) {
   result = { ...result, status: "error", error: "state_mismatch" };
 }
-const success = result.status === "success" && result.method === "pickUserFile" && stateOk;
+const success = result.status === "success" && ["pickUserFile", "pickSharedFile"].includes(result.method) && stateOk;
 const message = { type: "panhub:auth-result", result };
 
 const title = document.querySelector("#title");

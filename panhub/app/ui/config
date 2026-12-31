@@ -8,7 +8,10 @@
       "gatewayPrefix": "/app/panhub",
       "gatewaySocket": "app.sock",
       "url": "/app/panhub",
-      "allUsers": true
+      "allUsers": false,
+      "control": {
+        "accessPerm": "readonly"
+      }
     }
   }
 }

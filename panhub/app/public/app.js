@@ -621,7 +621,7 @@ function waitForDirectoryAuth(expectedState, openWindow, timeoutMs = 180000) {
       settled = true;
       cleanup();
       if (result?.state !== expectedState) return reject(new Error("授权回调状态校验失败，请重试"));
-      if (result?.status === "success" && result?.method === "pickUserFile") return resolve(result);
+      if (result?.status === "success" && ["pickUserFile", "pickSharedFile"].includes(result?.method)) return resolve(result);
       if (result?.status === "cancel") return reject(new Error("已取消目录授权"));
       const denied = result?.error === "access_denied";
       reject(new Error(denied ? "你拒绝或无权授权该目录" : "目录授权未完成"));
@@ -663,21 +663,21 @@ async function pickNasDirectory() {
   let rawPath = "";
   try {
     const params = {
-      directory: true, title: "选择 PanHub 下载保存目录", okText: "授权并选择",
-      sidebarGroup: ["myFiles", "external", "remote", "favorites"], creatable: true
+      title: "选择 PanHub 系统目录", okText: "授权并选择",
+      sidebarGroup: ["myFiles", "otherShare", "external", "remote", "favorites", "team"], creatable: true
     };
     if (sdk.isStandaloneWeb) {
-      const result = await waitForDirectoryAuth(authState, () => sdk.openAppAuth("pickUserFile", {
+      const result = await waitForDirectoryAuth(authState, () => sdk.openAppAuth("pickSharedFile", {
         appName: "panhub", ...params,
         redirectUri: `${BASE}/auth-callback.html`, state: authState
       }, { target: "_blank", features: "width=760,height=640" }));
       rawPath = Array.isArray(result.path) ? result.path[0] || "" : "";
     } else {
-      const result = await sdk.pickUserFile(params);
+      const result = await sdk.pickSharedFile(params);
       if (result && Number(result.code) !== 0) throw new Error(result.msg || "目录授权失败");
       rawPath = result?.data?.[0] || "";
     }
-    if (!rawPath) throw new Error("未选择 NAS 目录");
+    if (!rawPath) throw new Error("未选择系统目录");
   } finally {
     localStorage.removeItem("panhub.auth.state");
   }
@@ -690,7 +690,7 @@ async function pickNasDirectory() {
 }
 
 function targetOptionsHtml(selectedId = "", allowEmpty = false) {
-  const options = [`<option value="">${allowEmpty ? "未设置默认目录（下载时选择）" : "请选择已授权且可写的 NAS 文件夹"}</option>`];
+  const options = [`<option value="">${allowEmpty ? "未设置默认目录（下载时选择）" : "请选择已授权且可写的系统目录"}</option>`];
   for (const dir of state.authorizedDirs) {
     options.push(`<option value="${attr(dir.id)}" ${dir.id === selectedId && dir.writable ? "selected" : ""} ${dir.writable ? "" : "disabled"}>${esc(dir.label)}${dir.writable ? "" : "（当前用户不可写或需重新授权）"}</option>`);
   }
@@ -698,7 +698,7 @@ function targetOptionsHtml(selectedId = "", allowEmpty = false) {
 }
 
 function targetPickerMarkup({ selectId, selectedId = "", allowEmpty = false }) {
-  return `<div class="target-picker"><select id="${attr(selectId)}" class="input" data-target-select="1" data-allow-empty="${allowEmpty ? "1" : "0"}">${targetOptionsHtml(selectedId, allowEmpty)}</select><button type="button" class="btn" data-action="pick-nas-dir" data-select="${attr(selectId)}">选择 NAS 目录…</button><button type="button" class="btn ghost" data-action="refresh-nas-dirs" title="如果已在新的系统窗口中完成授权，可点此同步">刷新授权目录</button></div><div class="target-help" id="${attr(selectId)}-status"></div>`;
+  return `<div class="target-picker"><select id="${attr(selectId)}" class="input" data-target-select="1" data-allow-empty="${allowEmpty ? "1" : "0"}">${targetOptionsHtml(selectedId, allowEmpty)}</select><button type="button" class="btn" data-action="pick-nas-dir" data-select="${attr(selectId)}">选择系统目录…</button><button type="button" class="btn ghost" data-action="refresh-nas-dirs" title="如果已在新的系统窗口中完成授权，可点此同步">刷新授权目录</button></div><div class="target-help" id="${attr(selectId)}-status"></div>`;
 }
 
 function updateTargetSelect(selectId, selectedId = "") {
@@ -709,7 +709,7 @@ function updateTargetSelect(selectId, selectedId = "") {
   const status = document.getElementById(`${selectId}-status`);
   if (status) {
     const selected = state.authorizedDirs.find((dir) => dir.id === select.value);
-    status.textContent = selected ? `保存到：${selected.label}` : (state.authorizedDirs.length ? "请选择目录" : "尚未授权 NAS 目录");
+    status.textContent = selected ? `保存到：${selected.label}` : (state.authorizedDirs.length ? "请选择目录" : "尚未授权系统目录");
   }
   const submit = document.querySelector(`button[form="${select.form?.id || ""}"]`);
   if (submit && select.id === "download-target") submit.disabled = !select.value;
@@ -1406,7 +1406,7 @@ function bindEvents() {
           const id = await pickNasDirectory();
           if (id) {
             updateTargetSelect(selectId, id);
-            toast("NAS 目录已选择并授权", "ok");
+          toast("系统目录已选择并授权", "ok");
           } else toast("目录已返回，但尚未出现在授权列表；请点击“刷新授权目录”同步", "bad");
         } finally { target.disabled = false; target.textContent = original; }
         return;

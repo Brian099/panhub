@@ -122,6 +122,9 @@ export class FnosIntegration {
     return result;
   }
 
+  // PanHub is an administrator-only app and uses fnOS application shared
+  // authorization. The folder list is app-wide; checkUserACL is still checked
+  // for the current administrator before exposing or writing a directory.
   async listUserDirs(uid, { force = false } = {}) {
     uid = Number(uid);
     const now = Date.now();
@@ -131,7 +134,7 @@ export class FnosIntegration {
     if (this.testMode) {
       rawPaths = [...this.testDirs.keys()];
     } else {
-      const data = await this.call("trim.file.getUserAccessibleFolders", { uid });
+      const data = await this.call("trim.file.getSharedAccessibleFolders", {});
       rawPaths = Array.isArray(data?.paths) ? data.paths.filter((item) => typeof item === "string" && path.isAbsolute(item)) : [];
     }
     rawPaths = [...new Set(rawPaths.map((item) => path.resolve(item)))];
