@@ -698,7 +698,7 @@ function targetOptionsHtml(selectedId = "", allowEmpty = false) {
 }
 
 function targetPickerMarkup({ selectId, selectedId = "", allowEmpty = false }) {
-  return `<div class="target-picker"><select id="${attr(selectId)}" class="input" data-target-select="1" data-allow-empty="${allowEmpty ? "1" : "0"}">${targetOptionsHtml(selectedId, allowEmpty)}</select><button type="button" class="btn" data-action="pick-nas-dir" data-select="${attr(selectId)}">选择系统目录…</button><button type="button" class="btn ghost" data-action="refresh-nas-dirs" title="如果已在新的系统窗口中完成授权，可点此同步">刷新授权目录</button></div><div class="target-help" id="${attr(selectId)}-status"></div>`;
+  return `<div class="target-picker"><select id="${attr(selectId)}" class="input" data-target-select="1" data-allow-empty="${allowEmpty ? "1" : "0"}">${targetOptionsHtml(selectedId, allowEmpty)}</select><button type="button" class="btn" data-action="pick-nas-dir" data-select="${attr(selectId)}" title="打开 fnOS 目录选择器，新增一个系统目录授权">新增目录授权…</button><button type="button" class="btn ghost" data-action="refresh-nas-dirs" title="如果已在新的系统窗口中完成授权，可点此同步">刷新授权目录</button></div><div class="target-help" id="${attr(selectId)}-status"></div>`;
 }
 
 function updateTargetSelect(selectId, selectedId = "") {
@@ -709,7 +709,7 @@ function updateTargetSelect(selectId, selectedId = "") {
   const status = document.getElementById(`${selectId}-status`);
   if (status) {
     const selected = state.authorizedDirs.find((dir) => dir.id === select.value);
-    status.textContent = selected ? `保存到：${selected.label}` : (state.authorizedDirs.length ? "请选择目录" : "尚未授权系统目录");
+    status.textContent = selected ? `保存到：${selected.label}` : (state.authorizedDirs.length ? "请从下拉选择已授权目录；“新增目录授权…”用于添加新目录" : "尚未授权系统目录，请点击“新增目录授权…”");
   }
   const submit = document.querySelector(`button[form="${select.form?.id || ""}"]`);
   if (submit && select.id === "download-target") submit.disabled = !select.value;
