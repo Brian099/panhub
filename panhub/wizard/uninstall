@@ -5,8 +5,7 @@
       {
         "type": "switch",
         "field": "wizard_delete_data",
-        "label": "同时删除 PanHub 应用数据（账号登录态、任务、自动更新计划、设置）",
-        "initValue": "false"
+        "label": "同时删除 PanHub 应用数据（账号登录态、任务、自动更新计划、设置）"
       },
       {
         "type": "tips",

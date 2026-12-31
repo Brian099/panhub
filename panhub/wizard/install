@@ -19,7 +19,6 @@
         "type": "switch",
         "field": "wizard_accept_license",
         "label": "我已阅读并同意《PanHub 使用许可协议》（MIT）",
-        "initValue": "false",
         "rules": [
           {
             "required": true,
