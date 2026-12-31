@@ -1,4 +1,4 @@
-﻿import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
+import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -104610,7 +104610,34 @@ function startDownloadSession(ctx, uid, fid, logger, ns, cacheDir) {
   });
   return session;
 }
-async function ensureSource(ctx, uid, fid, logger, ns) {
+async function panhubWebFallbackSource(ctx, uid, fid, name, cacheDir, logger) {
+  // PANHUB_INTEGRATION: the official CLI used by the original browser-download
+  // cache has a hard 50 MiB limit (23018). The original FPK's NAS downloader
+  // catches that error and calls downloadViaWeb() to fetch the same file via
+  // the web-authorized direct link. Our generic task manager calls this file
+  // endpoint, so apply the same fallback here before returning the cache file.
+  logger.info("PANHUB_INTEGRATION: CLI 50MB 限制，回退原应用网页版直链下载", { data: { fid } });
+  const task = {
+    id: `panhub-web-${fid}`,
+    payload: {
+      targetDir: cacheDir,
+      conflict: "overwrite",
+      names: [{ fid, name, rel: "" }],
+      savedTo: [],
+      doneFids: []
+    }
+  };
+  const fallbackCtx = {
+    ...ctx,
+    tasks: { progress() {}, persist() {} }
+  };
+  const result = await downloadViaWeb(fallbackCtx, uid, task, fid, undefined, cacheDir);
+  const st = fs12.statSync(result.filePath);
+  writeDoneMarker(cacheDir, result.filePath, st.size);
+  logger.info("PANHUB_INTEGRATION: 网页版直链回退下载完成", { data: { fid, size: st.size } });
+  return { filePath: result.filePath, size: st.size, done: true };
+}
+async function ensureSource(ctx, uid, fid, logger, ns, preferredName = "") {
   assertFid(fid);
   sweepCache(ctx.config, uid, logger);
   const key = `${ns}:${fid}`;
@@ -104643,19 +104670,41 @@ async function ensureSource(ctx, uid, fid, logger, ns) {
   if (s.done && s.filePath && fs12.existsSync(s.filePath)) {
     return { filePath: s.filePath, size: s.size, done: true, session: s };
   }
-  if (s.err) throw s.err;
+  if (s.err) {
+    if (ns === "file" && preferredName && isSizeLimitError(s.err)) {
+      const fb = await panhubWebFallbackSource(ctx, uid, fid, preferredName, cacheDir, logger);
+      s.err = null;
+      s.done = true;
+      s.filePath = fb.filePath;
+      s.size = fb.size;
+      return { ...fb, session: s };
+    }
+    throw s.err;
+  }
   if (!s.filePath || !fs12.existsSync(s.filePath)) {
-    const r = await waitForVideoFile(cacheDir, { session: s });
-    s.filePath = r.filePath;
-    s.size = r.size;
+    try {
+      const r = await waitForVideoFile(cacheDir, { session: s });
+      s.filePath = r.filePath;
+      s.size = r.size;
+    } catch (err) {
+      if (ns === "file" && preferredName && isSizeLimitError(err)) {
+        const fb = await panhubWebFallbackSource(ctx, uid, fid, preferredName, cacheDir, logger);
+        s.err = null;
+        s.done = true;
+        s.filePath = fb.filePath;
+        s.size = fb.size;
+        return { ...fb, session: s };
+      }
+      throw err;
+    }
   }
   return { filePath: s.filePath, size: s.size, done: s.done, session: s };
 }
 function ensureVideoSource(ctx, uid, fid, logger) {
   return ensureSource(ctx, uid, fid, logger, "video");
 }
-function ensureFileSource(ctx, uid, fid, logger) {
-  return ensureSource(ctx, uid, fid, logger, "file");
+function ensureFileSource(ctx, uid, fid, logger, preferredName = "") {
+  return ensureSource(ctx, uid, fid, logger, "file", preferredName);
 }
 var proxySessions = /* @__PURE__ */ new Map();
 function safeFileName(name, fid) {
@@ -106299,7 +106348,7 @@ function registerRoutes(app, ctx) {
     const rawName = typeof req.query?.name === "string" ? req.query.name.trim() : "";
     let src;
     try {
-      src = await ensureFileSource(ctx, uid, fid, loggers.forUser(uid));
+      src = await ensureFileSource(ctx, uid, fid, loggers.forUser(uid), rawName);
     } catch (err) {
       return errReply(reply, req.identity.reqId, err);
     }
@@ -106326,7 +106375,7 @@ function registerRoutes(app, ctx) {
     const rawName = typeof req.query?.name === "string" ? req.query.name.trim() : "";
     let src;
     try {
-      src = await ensureFileSource(ctx, uid, fid, loggers.forUser(uid));
+      src = await ensureFileSource(ctx, uid, fid, loggers.forUser(uid), rawName);
     } catch (err) {
       return errReply(reply, req.identity.reqId, err);
     }

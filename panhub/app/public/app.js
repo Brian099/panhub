@@ -862,8 +862,25 @@ async function deleteFileItem(item) {
 function openAccountModal(item) {
   const initial = (accountLabel(item) || "?").slice(0, 1).toUpperCase();
   const body = `<div class="account-badge"><span class="account-avatar" style="--c:${attr(item.color)}">${esc(initial)}</span><div><div class="account-title">${esc(accountLabel(item))}</div><div class="account-sub">${esc(item.name)} · ${item.isBusy ? (item.pauseOnBusy ? "当前忙时，下载将自动暂停" : "当前忙时（未启用自动暂停）") : "当前闲时"}</div></div></div>
+      ${item.id === "quark" ? `<p class="settings-note" id="quarkWebAuthState">网页版授权：查询中…</p>` : ""}
       <p class="settings-note">解除绑定不影响网盘内的文件。</p>`;
-  openModal({ title: `${item.name} 账号`, subtitle: "来自各网盘服务适配器的登录状态", body, footer: `<button class="btn ghost" data-action="close-modal">关闭</button><button class="btn danger" data-action="revoke-provider" data-provider="${attr(item.id)}">解除绑定</button>`, type: "account" });
+  openModal({
+    title: `${item.name} 账号`, subtitle: "来自各网盘服务适配器的登录状态", body,
+    footer: `<button class="btn ghost" data-action="close-modal">关闭</button>${item.id === "quark" ? `<button class="btn hidden" id="btnQuarkWebAuth" data-action="quark-web-auth">网页版授权</button>` : ""}<button class="btn danger" data-action="revoke-provider" data-provider="${attr(item.id)}">解除绑定</button>`,
+    type: "account"
+  });
+  if (item.id === "quark") {
+    api("/api/providers/quark/web-auth/status").then((status) => {
+      const stateLine = $("#quarkWebAuthState");
+      const button = $("#btnQuarkWebAuth");
+      if (!stateLine || !button) return;
+      stateLine.textContent = status.bound ? "网页版授权：已授权" : "网页版授权：未授权（大文件下载需要）";
+      button.classList.toggle("hidden", status.bound === true);
+    }).catch((error) => {
+      const stateLine = $("#quarkWebAuthState");
+      if (stateLine) stateLine.textContent = `网页版授权：查询失败（${error.message}）`;
+    });
+  }
 }
 
 async function revokeProvider(id) {
@@ -915,10 +932,24 @@ function loginLink(providerId, data) {
 async function openLoginModal(providerId) {
   closeModal();
   const p = provider(providerId);
-  state.modal = { type: "login", providerId, seq: Date.now(), timer: null, busy: false };
-  openModal({ title: `连接 ${p?.name || providerId}`, subtitle: "扫码登录只在你与网盘官方之间完成，PanHub 只保存登录态用于文件访问。", body: `<div class="login-box"><div class="login-state">正在获取登录二维码…</div></div>`, footer: `<button class="btn ghost" data-action="close-modal">取消</button>`, type: "login", wide: false });
-  state.modal = { type: "login", providerId, seq: Date.now(), timer: null, busy: false };
-  const seq = state.modal.seq;
+  const quarkWebOnly = providerId === "quark" && p?.bound;
+  const seq = Date.now();
+  state.modal = { type: "login", providerId, seq, timer: null, busy: false, quarkWebOnly };
+  openModal({
+    title: quarkWebOnly ? "夸克网盘 · 网页版授权" : `连接 ${p?.name || providerId}`,
+    subtitle: quarkWebOnly ? "网页版授权用于官方 CLI 不支持的大文件下载。" : "扫码登录只在你与网盘官方之间完成，PanHub 只保存登录态用于文件访问。",
+    body: `<div class="login-box"><div class="login-state">${quarkWebOnly ? "正在检查网页版授权…" : "正在获取登录二维码…"}</div></div>`,
+    footer: quarkWebOnly ? `<button class="btn ghost" data-action="close-modal">取消</button><button class="btn primary" data-action="login-restart" data-provider="quark">刷新二维码</button>` : `<button class="btn ghost" data-action="close-modal">取消</button>`,
+    type: "login", wide: false
+  });
+  // openModal() initializes state.modal for a generic dialog; restore the
+  // login state (same seq) so asynchronous QR responses are accepted.
+  state.modal = { type: "login", providerId, seq, timer: null, busy: false, quarkWebOnly };
+  if (quarkWebOnly) {
+    await beginQuarkWebAuth(seq);
+    if (state.modal?.seq === seq && !state.modal.quarkWebBound && !state.modal.quarkWebFailed) startLoginPolling(providerId, {}, seq);
+    return;
+  }
   try {
     const data = await api(`/api/providers/${providerId}/auth/start`, { method: "POST", body: {} });
     if (!state.modal || state.modal.seq !== seq) return;
@@ -953,6 +984,7 @@ ${providerId === "quark" ? `<form id="login-code-form" style="margin-top:14px;te
 
 function loginSucceeded(providerId, seq) {
   if (!state.modal || state.modal.seq !== seq) return;
+  if (providerId === "quark" && !state.modal.quarkWebBound) return;
   if (state.modal.timer) clearInterval(state.modal.timer);
   const label = $("#loginState");
   if (label) { label.textContent = "授权成功，账号已连接"; label.className = "login-state ok"; }
@@ -972,16 +1004,83 @@ function loginExpired(message) {
   if (label) { label.textContent = message || "二维码已过期，请刷新后重试"; label.className = "login-state bad"; }
 }
 
+async function beginQuarkWebAuth(seq) {
+  const modal = state.modal;
+  if (!modal || modal.seq !== seq || modal.quarkWebBusy || modal.quarkWebFailed || modal.quarkWebToken) return;
+  modal.quarkWebBusy = true;
+  try {
+    const status = await api("/api/providers/quark/web-auth/status");
+    if (state.modal !== modal || modal.seq !== seq) return;
+    if (status.bound) {
+      modal.quarkWebBound = true;
+      loginSucceeded("quark", seq);
+      return;
+    }
+    const data = await api("/api/providers/quark/web-auth/start", { method: "POST", body: {} });
+    if (state.modal !== modal || modal.seq !== seq) return;
+    if (!data?.token || !data?.qrUrl) throw new Error("未获取到网页版授权二维码");
+    modal.quarkWebToken = data.token;
+    const title = $(".modal-title");
+    if (title) title.textContent = "夸克网盘 · 网页版授权";
+    const svg = qrSvg(data.qrUrl);
+    $(".modal-body").innerHTML = `<div class="login-box">${svg ? `<div class="login-qr">${svg}</div>` : `<img class="login-qr" src="${attr(data.qrUrl)}" alt="夸克网页版授权二维码">`}<div class="login-state" id="loginState">请使用夸克 App 扫码完成网页版授权</div><p class="login-help">账号已连接；还需网页版授权，才能下载超过 50 MB 的文件。</p></div>`;
+  } catch (error) {
+    if (state.modal !== modal || modal.seq !== seq) return;
+    modal.quarkWebFailed = true;
+    const label = $("#loginState");
+    if (label) { label.textContent = `网页版授权失败：${error.message}`; label.className = "login-state bad"; }
+  } finally {
+    modal.quarkWebBusy = false;
+  }
+}
+
+async function pollQuarkWebAuth(seq) {
+  const modal = state.modal;
+  if (!modal || modal.seq !== seq || !modal.quarkWebToken || modal.quarkWebBusy) return;
+  modal.quarkWebBusy = true;
+  try {
+    const data = await api(`/api/providers/quark/web-auth/poll?token=${encodeURIComponent(modal.quarkWebToken)}`);
+    if (state.modal !== modal || modal.seq !== seq) return;
+    const label = $("#loginState");
+    if (data?.state === "ok") {
+      modal.quarkWebToken = null;
+      modal.quarkWebBound = true;
+      loginSucceeded("quark", seq);
+      return;
+    }
+    if (data?.state === "expired") {
+      modal.quarkWebToken = null;
+      modal.quarkWebFailed = true;
+      if (label) { label.textContent = "网页版授权二维码已过期，请点击“刷新二维码”"; label.className = "login-state bad"; }
+      return;
+    }
+    if (label) {
+      label.className = "login-state";
+      label.textContent = data?.state === "scanned"
+        ? (data.message || "已扫码，请在夸克 App 中确认网页版授权")
+        : "请使用夸克 App 扫码完成网页版授权";
+    }
+  } catch (error) {
+    if (state.modal !== modal || modal.seq !== seq) return;
+    const label = $("#loginState");
+    if (label) { label.textContent = `网页版授权状态查询失败：${error.message}`; label.className = "login-state bad"; }
+  } finally {
+    modal.quarkWebBusy = false;
+  }
+}
+
 function startLoginPolling(providerId, data, seq) {
   let failures = 0;
   state.modal.timer = setInterval(async () => {
     if (!state.modal || state.modal.seq !== seq) return;
     try {
       if (providerId === "quark") {
+        if (state.modal.quarkWebToken) { await pollQuarkWebAuth(seq); return; }
+        if (state.modal.quarkWebFailed) return;
         const snapshot = await api("/api/providers");
         const current = snapshot.providers.find((item) => item.id === providerId);
         state.providers = snapshot.providers;
-        if (current?.bound) loginSucceeded(providerId, seq);
+        if (current?.bound) await beginQuarkWebAuth(seq);
         return;
       }
       const body = providerId === "cloud189" ? { handle: data.handle } : providerId === "ucpan" ? { loginId: data.loginId } : {};
@@ -1281,6 +1380,7 @@ function bindEvents() {
       if (action === "revoke-provider") return revokeProvider(target.dataset.provider);
       if (action === "login-restart") return openLoginModal(target.dataset.provider);
       if (action === "login-import") return openLoginImport(target.dataset.provider);
+      if (action === "quark-web-auth") { closeModal(); await openLoginModal("quark"); return; }
       if (action === "enter-folder") { const item = findVisibleByKey(target.dataset.key); if (item) await enterFolder(item); return; }
       if (action === "browser-one") { const item = findVisibleByKey(target.dataset.key); if (item) browserDownloadOne(item); return; }
       if (action === "jump-path") { await jumpPath(target.dataset.provider, Number(target.dataset.index)); return; }

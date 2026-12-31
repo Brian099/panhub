@@ -413,6 +413,25 @@ export async function createRuntime(options = {}) {
           return ok(res, result.data);
         }
 
+        // Quark's original NAS downloader falls back to the web-authorized
+        // direct link when the official CLI rejects a file above 50 MiB.
+        // Expose the provider's own second-step QR authorization to our UI.
+        let webAuthMatch = pathname.match(/^\/api\/providers\/quark\/web-auth\/(start|poll|status|revoke)$/);
+        if (webAuthMatch) {
+          const action = webAuthMatch[1];
+          if ((action === "status" || action === "poll") && req.method !== "GET") throw new AppError("请求方法不支持", 405, "METHOD_NOT_ALLOWED");
+          if ((action === "start" || action === "revoke") && req.method !== "POST") throw new AppError("请求方法不支持", 405, "METHOD_NOT_ALLOWED");
+          const token = requestUrl.searchParams.get("token") || "";
+          const upstreamPath = action === "poll" ? `/api/web-auth/poll?token=${encodeURIComponent(token)}` : `/api/web-auth/${action}`;
+          const result = await pool.request(uid, "quark", {
+            method: action === "start" || action === "revoke" ? "POST" : "GET",
+            path: upstreamPath,
+            body: action === "start" || action === "revoke" ? {} : undefined,
+            timeoutMs: action === "poll" ? 45000 : 25000
+          });
+          return ok(res, result.data);
+        }
+
         if (pathname === "/api/browse" && req.method === "POST") {
           const body = await readJson(req);
           return ok(res, await browse(uid, body));
