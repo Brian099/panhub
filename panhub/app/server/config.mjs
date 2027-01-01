@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-export const APP_VERSION = "1.4.6";
+export const APP_VERSION = "1.4.7";
 
 function opaqueDirectoryId(rawPath) {
   return rawPath ? crypto.createHash("sha256").update(String(rawPath)).digest("hex").slice(0, 16) : "";

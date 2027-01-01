@@ -884,15 +884,45 @@ function openAccountModal(item) {
 }
 
 async function revokeProvider(id) {
-  if (!confirm(`解除 ${providerName(id)} 在 PanHub 中的登录绑定？`)) return;
+  const isQuark = id === "quark";
+  if (!confirm(isQuark ? "解除夸克账号在 PanHub 中的登录绑定？解除后还需用夸克 App 扫码完成官方授权撤销。" : `解除 ${providerName(id)} 在 PanHub 中的登录绑定？`)) return;
   try {
-    await api(`/api/providers/${id}/auth/revoke`, { method: "POST", body: {} });
+    const result = await api(`/api/providers/${id}/auth/revoke`, { method: "POST", body: {} });
+    let webRevokeError = "";
+    if (isQuark) {
+      try { await api("/api/providers/quark/web-auth/revoke", { method: "POST", body: {} }); }
+      catch (error) { webRevokeError = error.message; }
+    }
     state.active.delete(id);
-    closeModal();
     await refreshProviders();
     await loadBrowse();
-    toast("已解除绑定", "ok");
+    if (isQuark) openQuarkRevokeResultModal(result, webRevokeError);
+    else {
+      closeModal();
+      toast("已解除绑定", "ok");
+    }
   } catch (error) { toast(error.message, "bad"); }
+}
+
+function openQuarkRevokeResultModal(result = {}, webRevokeError = "") {
+  const qrImagePath = typeof result?.qrImagePath === "string" ? result.qrImagePath : "";
+  const qrUrl = qrImagePath ? `${BASE}/api/providers/quark/auth/revoke-qr?p=${encodeURIComponent(qrImagePath)}` : "";
+  const revokeUrl = /^https?:\/\//.test(result?.revokeUrl || "") ? result.revokeUrl : "";
+  const msg = typeof result?.msg === "string" ? result.msg.trim() : "";
+  openModal({
+    title: "夸克账号已解除本地绑定",
+    subtitle: "还需在夸克侧完成一次官方授权撤销，否则重新连接可能提示该账号已授权。",
+    body: `<div class="login-box">
+      ${qrUrl ? `<img class="login-qr" src="${attr(qrUrl)}" alt="夸克解除授权二维码">` : `<div class="login-state bad">未获取到官方解除授权二维码</div>`}
+      <div class="login-state">请使用夸克 App 扫码完成解除授权</div>
+      ${msg ? `<p class="login-help">${esc(msg)}</p>` : ""}
+      <p class="login-help">无法扫码时，请打开夸克 App → 我的 → 登录授权 → 夸克 Skill 授权，手动解除本应用的授权。</p>
+      ${revokeUrl ? `<a class="login-link" href="${attr(revokeUrl)}" target="_blank" rel="noopener noreferrer">打开夸克官方解除授权页面</a>` : ""}
+      ${webRevokeError ? `<div class="notice">网页版登录态清理失败：${esc(webRevokeError)}</div>` : ""}
+    </div>`,
+    footer: `<button class="btn ghost" data-action="close-modal">关闭</button><button class="btn primary" data-action="quark-relogin">我已完成，重新连接</button>`,
+    type: "quark-revoke"
+  });
 }
 
 function qrSvg(text) {
@@ -1393,6 +1423,7 @@ function bindEvents() {
       if (action === "login-restart") return openLoginModal(target.dataset.provider);
       if (action === "login-import") return openLoginImport(target.dataset.provider);
       if (action === "quark-web-auth") { closeModal(); await openLoginModal("quark"); return; }
+      if (action === "quark-relogin") { closeModal(); await openLoginModal("quark"); return; }
       if (action === "enter-folder") { const item = findVisibleByKey(target.dataset.key); if (item) await enterFolder(item); return; }
       if (action === "browser-one") { const item = findVisibleByKey(target.dataset.key); if (item) browserDownloadOne(item); return; }
       if (action === "jump-path") { await jumpPath(target.dataset.provider, Number(target.dataset.index)); return; }
