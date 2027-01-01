@@ -905,19 +905,16 @@ async function revokeProvider(id) {
 }
 
 function openQuarkRevokeResultModal(result = {}, webRevokeError = "") {
-  const qrImagePath = typeof result?.qrImagePath === "string" ? result.qrImagePath : "";
-  const qrUrl = qrImagePath ? `${BASE}/api/providers/quark/auth/revoke-qr?p=${encodeURIComponent(qrImagePath)}` : "";
   const revokeUrl = /^https?:\/\//.test(result?.revokeUrl || "") ? result.revokeUrl : "";
   const msg = typeof result?.msg === "string" ? result.msg.trim() : "";
   openModal({
     title: "夸克账号已解除本地绑定",
     subtitle: "还需在夸克侧完成一次官方授权撤销，否则重新连接可能提示该账号已授权。",
     body: `<div class="login-box">
-      ${qrUrl ? `<img class="login-qr" src="${attr(qrUrl)}" alt="夸克解除授权二维码">` : `<div class="login-state bad">未获取到官方解除授权二维码</div>`}
-      <div class="login-state">请使用夸克 App 扫码完成解除授权</div>
+      <p class="login-help">点击下方按钮打开夸克官方解除 Skill 授权页面并完成操作；完成后返回这里继续。</p>
+      ${revokeUrl ? `<a class="btn primary login-link" href="${attr(revokeUrl)}" target="_blank" rel="noopener noreferrer">打开官方解除 Skill 授权页面</a>` : `<div class="login-state bad">未获取到官方解除授权链接</div>`}
       ${msg ? `<p class="login-help">${esc(msg)}</p>` : ""}
-      <p class="login-help">无法扫码时，请打开夸克 App → 我的 → 登录授权 → 夸克 Skill 授权，手动解除本应用的授权。</p>
-      ${revokeUrl ? `<a class="login-link" href="${attr(revokeUrl)}" target="_blank" rel="noopener noreferrer">打开夸克官方解除授权页面</a>` : ""}
+      <p class="login-help">无法打开链接时，请打开夸克 App → 我的 → 登录授权 → 夸克 Skill 授权，手动解除本应用的授权。</p>
       ${webRevokeError ? `<div class="notice">网页版登录态清理失败：${esc(webRevokeError)}</div>` : ""}
     </div>`,
     footer: `<button class="btn ghost" data-action="close-modal">关闭</button><button class="btn primary" data-action="quark-relogin">我已完成，重新连接</button>`,

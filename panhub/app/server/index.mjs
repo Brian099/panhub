@@ -380,18 +380,6 @@ export async function createRuntime(options = {}) {
           return ok(res, { dir: dirs.dirs.find((item) => item.id === directoryId(resolved)), ...dirs });
         }
 
-        if (pathname === "/api/providers/quark/auth/revoke-qr" && req.method === "GET") {
-          const qrPath = requestUrl.searchParams.get("p") || "";
-          if (!qrPath) throw new AppError("缺少解除授权二维码路径", 400, "MISSING_QR_PATH");
-          const upstream = await pool.fetchRaw(uid, "quark", { path: `/api/account/revoke-qr?p=${encodeURIComponent(qrPath)}` });
-          if (!upstream.ok) {
-            throw new AppError(upstream.status === 404 ? "解除授权二维码不存在或已过期" : `读取解除授权二维码失败（HTTP ${upstream.status}）`, upstream.status === 404 ? 404 : 502, "REVOKE_QR_UNAVAILABLE");
-          }
-          const image = Buffer.from(await upstream.arrayBuffer());
-          res.writeHead(200, { "Content-Type": "image/png", "Content-Length": image.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
-          return res.end(image);
-        }
-
         let match = pathname.match(/^\/api\/providers\/([^/]+)\/auth\/(start|poll|token|revoke|complete)$/);
         if (match) {
           const providerId = decodeURIComponent(match[1]);
